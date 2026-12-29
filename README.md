@@ -10,6 +10,7 @@ An independent project with its own code, design and narration. Not affiliated w
 - `npm test` checks the tour logic, and that every story can be reached from a mapped road
 - `npm run mobile` builds and copies the web app into `ios/` and `android/`
 - `npm run data` refreshes the maps from OpenStreetMap
+- `node scripts/record-voices.mjs` records new or changed stories (setup is at the top of the file)
 
 ## Add an area
 

@@ -19,9 +19,38 @@ export async function watch(on: (f: Fix) => void, fail: (m: string) => void): Pr
   return () => navigator.geolocation.clearWatch(id);
 }
 
+// One shared player: iPhones only let a player start by itself after a tap has started it once.
+const player = new Audio(); player.preload = 'auto';
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+export function unlock() {
+  player.src = SILENCE; void player.play().catch(() => {});
+  if (!native && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+}
+const url = (voice: string, id: string) => `voices/${voice}/${id}.m4a`;
+/** Saves an area's recordings so they play with no signal. Phone apps already contain them. */
+export async function keep(voice: string, ids: string[], on: (n: number) => void) {
+  if (native) return on(ids.length);
+  const c = await caches.open('tv-voices'); let n = 0;
+  for (const id of ids) { const u = url(voice, id); if (!await c.match(u)) { const r = await fetch(u); if (!r.ok || !/audio|mp4/.test(r.headers.get('content-type') ?? '')) throw new Error(u); await c.put(u, r); } on(++n); }
+}
+async function recorded(voice: string, id: string, rate: number, mine: number): Promise<boolean> {
+  let blob = '';
+  try {
+    const hit = 'caches' in window && !native ? await (await caches.open('tv-voices')).match(url(voice, id)) : undefined;
+    if (hit) blob = URL.createObjectURL(await hit.blob());
+    if (mine !== job) return true;
+    player.src = blob || url(voice, id); player.playbackRate = player.defaultPlaybackRate = rate;
+    return await new Promise<boolean>(done => {
+      player.onended = () => done(true); player.onerror = () => done(false); player.onpause = () => { if (mine !== job) done(true); };
+      player.play().catch(() => done(mine !== job));
+    });
+  } catch { return false; } finally { player.onended = player.onerror = player.onpause = null; if (blob) URL.revokeObjectURL(blob); }
+}
 let job = 0;
-export async function say(text: string, rate: number): Promise<'done' | 'stopped' | 'silent'> {
+export async function say(text: string, rate: number, voice = '', id = ''): Promise<'done' | 'stopped' | 'silent'> {
   const mine = ++job;
+  // With the phone locked, iOS won't start web audio, so the app uses the system voice there.
+  if (voice && !(native && document.hidden)) { if (await recorded(voice, id, rate, mine)) return mine === job ? 'done' : 'stopped'; if (mine !== job) return 'stopped'; }
   if (native) { try { await TextToSpeech.stop(); await TextToSpeech.speak({ text, lang: 'en-US', rate, category: 'playback' }); } catch { return mine === job ? 'silent' : 'stopped'; } return mine === job ? 'done' : 'stopped'; }
   const synth = window.speechSynthesis; if (!synth) return 'silent';
   synth.cancel(); let spoke = false;
@@ -36,7 +65,7 @@ export async function say(text: string, rate: number): Promise<'done' | 'stopped
   }
   return mine !== job ? 'stopped' : spoke ? 'done' : 'silent';
 }
-export function hush() { job++; if (native) void TextToSpeech.stop(); else window.speechSynthesis?.cancel(); }
+export function hush() { job++; player.pause(); if (native) void TextToSpeech.stop(); else window.speechSynthesis?.cancel(); }
 
 let lock: WakeLockSentinel | null = null;
 export async function awake(on: boolean) { try { if (on) lock = await navigator.wakeLock?.request('screen') ?? null; else { await lock?.release(); lock = null; } } catch { /* not supported or low battery */ } }

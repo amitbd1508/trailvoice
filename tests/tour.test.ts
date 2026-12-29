@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PARKS } from '../src/content';
+import { PARKS, VOICES } from '../src/content';
 import { bearing, due, metres, next, turn } from '../src/tour';
 const st = (id: string, lon: number, r = 300) => ({ id, title: id, at: [lon, 25] as [number, number], r, text: '' });
 const none = new Set<string>();
@@ -31,6 +32,11 @@ describe.each(PARKS)('$name content', p => {
       expect(s.at[1]).toBeGreaterThan(d.bbox[0]); expect(s.at[0]).toBeGreaterThan(d.bbox[1]); expect(s.at[1]).toBeLessThan(d.bbox[2]); expect(s.at[0]).toBeLessThan(d.bbox[3]);
       expect(s.text.split(' ').length).toBeGreaterThan(35); expect(s.text.split(' ').length).toBeLessThan(110);
     }
+  });
+  it('has an up-to-date recording by every narrator', () => {
+    const index = JSON.parse(readFileSync('public/voices/index.json', 'utf8'));
+    const stale = VOICES.flatMap(v => p.stories.filter(s => index[`${v.id}/${s.id}`] !== createHash('sha256').update(s.text).digest('hex').slice(0, 12) || !existsSync(`public/voices/${v.id}/${s.id}.m4a`)).map(s => `${v.id}/${s.id}`));
+    expect(stale).toEqual([]);
   });
   it('can be triggered from a mapped road', () => {
     const pts = d.map.features.filter((f: any) => /road|minor/.test(f.properties.k)).flatMap((f: any) => f.geometry.coordinates.flatMap((c: any, i: number, a: any[]) => {

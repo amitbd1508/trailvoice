@@ -4,9 +4,9 @@ import './style.css';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { App as NativeApp } from '@capacitor/app';
-import { PARKS, type Park, type Story } from './content';
+import { PARKS, VOICES, type Park, type Story } from './content';
 import { bearing, due, metres, miles, next, turn, type Fix, type LngLat } from './tour';
-import { awake, hush, native, say, watch } from './native';
+import { awake, hush, keep, native, say, unlock, watch } from './native';
 
 type Place = { id: string; k: string; name: string; at: LngLat };
 type Trail = { name: string; km: number; at: LngLat };
@@ -21,7 +21,7 @@ let park: Park = PARKS.find(p => p.id === store.get('park', '')) ?? PARKS[0];
 let data: Data | null = null, map: maplibregl.Map | null = null, me: maplibregl.Marker | null = null;
 let fix: Fix | null = null, stop: (() => void) | null = null, demo = 0, follow = true, talking: Story | null = null, filter = 'stories';
 let heard = new Set<string>(store.get<string[]>('heard', []));
-let rate = store.get('rate', 1);
+let rate = store.get('rate', 1), voice = store.get('voice', VOICES[0].id);
 
 const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const points = (l: { at: LngLat; name: string; id: string }[]) => ({ type: 'FeatureCollection' as const, features: l.map(p => ({ type: 'Feature' as const, properties: { id: p.id, name: p.name }, geometry: { type: 'Point' as const, coordinates: p.at } })) });
@@ -55,6 +55,7 @@ async function open(p: Park) {
   try {
     const r = await fetch(`parks/${p.id}.json`); if (!r.ok) throw new Error(String(r.status));
     const d = await r.json() as Data; if (park !== p) return; data = d; draw();
+    void save();
   } catch { if (park === p) $('list').innerHTML = '<p class="note">This area hasn’t been saved to your phone yet. Connect to the internet once, then try again.</p>'; }
   list();
 }
@@ -95,7 +96,7 @@ async function tell(s: Story, manual: boolean) {
   hush(); talking = s; card();
   heard.add(s.id);
   if (manual) { map?.easeTo({ center: s.at, offset: lift(), zoom: Math.max(map.getZoom(), 12) }); }
-  const how = await say(s.text, rate); if (talking !== s || how === 'stopped') return;
+  const how = await say(s.text, rate, voice, s.id); if (talking !== s || how === 'stopped') return;
   // No voice: leave the words up long enough to read, and don't count the story as heard.
   if (how === 'silent') { $('msg').textContent = 'Your phone’s voice didn’t start. Check the volume, or read the story here.'; await new Promise(r => setTimeout(r, 30000)); if (talking !== s) return; }
   else if (!demo) store.set('heard', [...heard]);
@@ -128,7 +129,7 @@ function list() {
 }
 
 async function begin() {
-  follow = true; hush(); if (!native && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); // unlocks speech on iOS
+  follow = true; hush(); unlock();
   $('msg').textContent = native ? '' : 'Keep this screen on and open. Browsers stop location when the phone locks.';
   let cancelled = false; stop = () => { cancelled = true; }; card(); void awake(true);
   const off = await watch(f => { if (!cancelled) { if (/GPS|location right/.test($('msg').textContent!)) $('msg').textContent = ''; move(f); } }, m => { if (cancelled) return; $('msg').textContent = m; if (/blocked|off for|can’t share/.test(m)) end(m); });
@@ -138,7 +139,7 @@ function end(msg = '') { stop?.(); stop = null; clearInterval(demo); if (demo) h
 function preview() {
   if (!data) return; hush(); follow = true; heard = new Set(); const pts = park.stories.map(s => s.at); let i = 0, t = -0.35; stop = () => {};
   $('msg').textContent = 'Preview: jumping from stop to stop in a straight line, not along the road.';
-  if (!native && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+  unlock();
   const head = bearing(pts[0], pts[1]); map?.jumpTo({ center: pts[0], zoom: 12 });
   demo = window.setInterval(() => {
     if (talking) return; t += 0.012; if (t >= 1) { t = 0; i++; } if (i >= pts.length - 1) return end('End of the preview.');
@@ -146,6 +147,16 @@ function preview() {
   }, 200) as unknown as number;
 }
 
+/** Keeps the chosen narrator for this area on the phone, and says how far it has got. */
+async function save() {
+  const p = park, v = voice, t = $('voicenote'); if (!v) { t.textContent = 'Uses the voice built into your phone.'; return; }
+  try { await keep(v, p.stories.map(s => s.id), n => { if (park === p && voice === v) t.textContent = n < p.stories.length ? `Saving ${p.name} narration: ${n} of ${p.stories.length}` : `${p.name} narration is saved for use with no signal.`; }); }
+  catch { if (park === p && voice === v) t.textContent = 'Narration isn’t fully saved yet. Open this page again with a good connection. Until then your phone’s own voice fills in.'; }
+}
+$('voices').innerHTML = [...VOICES.map(v => [v.id, v.name]), ['', 'Your phone’s own voice']].map(([id, n]) => `<label><input type="radio" name="voice" id="v-${id || 'phone'}" value="${id}"${id === voice ? ' checked' : ''}><span>${n}</span></label>`).join('');
+$('voices').onchange = e => { voice = (e.target as HTMLInputElement).value; store.set('voice', voice); quiet(); void save(); };
+$('sample').onclick = () => { const s = park.stories[0]; quiet(); $('sample').textContent = 'Playing…'; void say(s.text, rate, voice, s.id).then(() => { $('sample').textContent = 'Play a sample'; }); };
+$<HTMLDialogElement>('info').addEventListener('close', () => { if (!talking) hush(); });
 $('areas').innerHTML = PARKS.map(p => `<button data-id="${p.id}" style="--h:${p.hue}"><b>${p.name}</b><span>${p.state}</span><small>${p.blurb}</small><em>${p.stories.length} stories</em></button>`).join('');
 $('areas').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) { $<HTMLDialogElement>('picker').close(); void open(PARKS.find(p => p.id === b.dataset.id)!); } };
 $('tabs').innerHTML = [['stories', 'Stories'], ['trails', 'Trails'], ...Object.entries(KINDS).filter(([k]) => k !== 'sight').map(([k, v]) => [k, v + (k === 'food' || k === 'gas' || k === 'water' ? '' : 's')])].map(([k, v]) => `<button data-k="${k}" aria-pressed="${k === filter}">${v}</button>`).join('');
@@ -160,5 +171,11 @@ $('reset').onclick = () => { heard.clear(); store.set('heard', []); list(); card
 document.addEventListener('visibilitychange', () => { if (!document.hidden && stop && !demo) void awake(true); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 if (native) { void NativeApp.addListener('backButton', () => { const d = document.querySelector<HTMLDialogElement>('dialog[open]'); if (d) d.close(); else void NativeApp.minimizeApp(); }); $('saved').textContent = 'Everything is stored in the app and works with no signal.'; }
-else if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { $('saved').textContent = 'Saved on this phone. It works with no signal.'; }).catch(() => { $('saved').textContent = 'Couldn’t save for offline use in this browser.'; });
+else if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  // Switch to a new version as soon as it has downloaded, but never in the middle of a tour or story.
+  const had = !!navigator.serviceWorker.controller; let fresh = false;
+  const swap = () => { if (fresh && !stop && !talking && !document.querySelector('dialog[open]')) location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { fresh = had; swap(); }); setInterval(swap, 5000);
+  void navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => { $('saved').textContent = 'Saved on this phone. It works with no signal.'; }).catch(() => { $('saved').textContent = 'Couldn’t save for offline use in this browser.'; });
+}
 void open(park);

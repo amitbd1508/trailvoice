@@ -1,5 +1,12 @@
 export type Story = { id: string; title: string; at: [number, number]; r: number; text: string };
 export type Park = { id: string; name: string; state: string; code: string; hue: string; blurb: string; stories: Story[] };
+/** Recorded narrators. `model` is the Kokoro voice used by scripts/record-voices.mjs. */
+export const VOICES = [
+  { id: 'warm', name: 'Warm, American woman', model: 'af_heart', speed: 0.95 },
+  { id: 'steady', name: 'Steady, American man', model: 'am_michael', speed: 1 },
+  { id: 'bright', name: 'Bright, British woman', model: 'bf_emma', speed: 0.97 },
+  { id: 'deep', name: 'Deep, British man', model: 'bm_george', speed: 0.97 },
+];
 const s = (id: string, title: string, lat: number, lon: number, r: number, text: string): Story => ({ id, title, at: [lon, lat], r, text });
 
 // All narration is original to this project. `r` is the reach in metres at which a story may start when stationary.

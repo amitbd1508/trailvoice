@@ -13,7 +13,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b5c4a">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: ws://localhost:*; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob: data:; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: ws://localhost:*; object-src 'none'; base-uri 'self'">
 </head>
 <body>
 <header>
@@ -36,15 +36,16 @@
     <div id="tabs"></div><div id="list"></div>
   </section>
 </main>
-<dialog id="picker" aria-labelledby="pt"><div><h2 id="pt">Where are you headed?</h2><div id="areas"></div><button data-close>Close</button></div></dialog>
-<dialog id="info" aria-labelledby="it"><div><h2 id="it">Settings</h2>
+<dialog id="picker" aria-labelledby="pt"><div><h2 id="pt" tabindex="-1" autofocus>Where are you headed?</h2><div id="areas"></div><button data-close>Close</button></div></dialog>
+<dialog id="info" aria-labelledby="it"><div><h2 id="it" tabindex="-1" autofocus>Settings</h2>
   <p id="saved">Saving for use with no signal…</p>
+  <h3 id="vt">Narrator</h3><div id="voices" role="radiogroup" aria-labelledby="vt"></div><button id="sample">Play a sample</button><p id="voicenote" role="status"></p>
   <label for="rate">Voice speed</label><select id="rate"><option value="0.85">Slower</option><option value="1">Normal</option><option value="1.15">Faster</option></select>
   <button id="reset">Hear every story again</button>
   <h3>Keep it on your phone</h3><p>iPhone: open this page in Safari, tap Share, then Add to Home Screen. Android: open the Chrome menu, then Install app.</p>
   <h3>Drive safely</h3><p>Start the tour before you set off and let a passenger handle the phone. Obey signs and closures. This is not turn-by-turn navigation, and trails and services may have changed.</p>
   <h3>About</h3><p>Trailvoice is free and independent. It is not affiliated with the National Park Service or any park. Your location stays on your phone. <a href="privacy.html">Privacy policy</a></p>
-  <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the Open Database License.</p>
+  <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the Open Database License. Narration is computer-generated with the open <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noopener">Kokoro</a> voice model.</p>
   <button data-close>Close</button></div></dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>
