@@ -1,0 +1,33 @@
+{
+  "name": "trailvoice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "data": "node scripts/fetch-parks.mjs",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "mobile": "npm run build && cap sync"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.1",
+    "@capacitor-community/text-to-speech": "^9.0.1",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/preferences": "^9.0.3",
+    "@fontsource-variable/overpass": "^6.0.1",
+    "maplibre-gl": "^6.23.1"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

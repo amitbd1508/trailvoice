@@ -1,0 +1,8 @@
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+export default defineConfig({
+  base: './', worker: { format: 'es' }, build: { chunkSizeWarningLimit: 1500 },
+  plugins: [VitePWA({ registerType: 'autoUpdate', injectRegister: false, includeAssets: [],
+    manifest: { name: 'Trailvoice', short_name: 'Trailvoice', description: 'Free audio stories for the Florida Keys and national parks.', theme_color: '#0b5c4a', background_color: '#0b5c4a', display: 'standalone', start_url: './', scope: './', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] },
+    workbox: { globPatterns: ['**/*.{js,css,html,json,woff2,png}'], globIgnores: ['share.png'], maximumFileSizeToCacheInBytes: 6e6, navigateFallbackDenylist: [/privacy/] } })],
+});
