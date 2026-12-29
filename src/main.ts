@@ -58,6 +58,8 @@ async function open(p: Park) {
   } catch { if (park === p) $('list').innerHTML = '<p class="note">This area hasn’t been saved to your phone yet. Connect to the internet once, then try again.</p>'; }
   list();
 }
+// On phones the sign covers the lower map, so centre on the part still visible.
+const lift = (): [number, number] => innerWidth > 820 ? [0, 0] : [0, -$('sign').offsetHeight / 2 - 10];
 const pad = () => innerWidth > 820 ? { top: 60, left: 60, right: 80, bottom: 240 } : { top: 30, left: 40, right: 60, bottom: 220 };
 function draw() {
   if (!data) return; const [s, w, n, e] = data.bbox, ll = new maplibregl.LngLatBounds(); park.stories.forEach(x => ll.extend(x.at)); me = null; map?.remove();
@@ -83,7 +85,7 @@ function move(f: Fix) {
   if (map) {
     if (!me) { const el = document.createElement('div'); el.className = 'me'; el.innerHTML = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><path d="M20 7 30 30 20 25 10 30Z"/></svg>'; me = new maplibregl.Marker({ element: el, rotationAlignment: 'map' }).setLngLat(f.at).addTo(map); }
     me.setLngLat(f.at).setRotation(f.heading ?? 0);
-    if (follow) map.easeTo({ center: f.at, zoom: Math.max(map.getZoom(), 12), duration: demo ? 180 : 700, easing: t => t });
+    if (follow) map.easeTo({ center: f.at, offset: lift(), zoom: Math.max(map.getZoom(), 12), duration: demo ? 180 : 700, easing: t => t });
   }
   if (stop && !talking) { const s = due(park.stories, f, heard); if (s) void tell(s, false); }
   card(); const now = Date.now(); if (now - listed > 4000) list();
@@ -92,7 +94,7 @@ let listed = 0;
 async function tell(s: Story, manual: boolean) {
   hush(); talking = s; card();
   heard.add(s.id);
-  if (manual) { map?.easeTo({ center: s.at, zoom: Math.max(map.getZoom(), 12) }); }
+  if (manual) { map?.easeTo({ center: s.at, offset: lift(), zoom: Math.max(map.getZoom(), 12) }); }
   const how = await say(s.text, rate); if (talking !== s || how === 'stopped') return;
   // No voice: leave the words up long enough to read, and don't count the story as heard.
   if (how === 'silent') { $('msg').textContent = 'Your phone’s voice didn’t start. Check the volume, or read the story here.'; await new Promise(r => setTimeout(r, 30000)); if (talking !== s) return; }
@@ -148,7 +150,7 @@ $('areas').innerHTML = PARKS.map(p => `<button data-id="${p.id}" style="--h:${p.
 $('areas').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) { $<HTMLDialogElement>('picker').close(); void open(PARKS.find(p => p.id === b.dataset.id)!); } };
 $('tabs').innerHTML = [['stories', 'Stories'], ['trails', 'Trails'], ...Object.entries(KINDS).filter(([k]) => k !== 'sight').map(([k, v]) => [k, v + (k === 'food' || k === 'gas' || k === 'water' ? '' : 's')])].map(([k, v]) => `<button data-k="${k}" aria-pressed="${k === filter}">${v}</button>`).join('');
 $('tabs').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; filter = b.dataset.k!; document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $('list').scrollTop = 0; marks(); list(); };
-$('list').onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('.row')?.dataset.id; if (!id || !data) return; const s = park.stories.find(x => x.id === id); if (s) return void tell(s, true); const at = id[0] === 't' ? data.trails[+id.slice(1)]?.at : data.places.find(p => p.id === id)?.at; if (at) { follow = false; $('center').hidden = !fix; map?.easeTo({ center: at, zoom: 14 }); scrollTo({ top: 0, behavior: 'smooth' }); } };
+$('list').onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('.row')?.dataset.id; if (!id || !data) return; const s = park.stories.find(x => x.id === id); if (s) return void tell(s, true); const at = id[0] === 't' ? data.trails[+id.slice(1)]?.at : data.places.find(p => p.id === id)?.at; if (at) { follow = false; $('center').hidden = !fix; map?.easeTo({ center: at, offset: lift(), zoom: 14 }); scrollTo({ top: 0, behavior: 'smooth' }); } };
 $('q').oninput = list; $('go').onclick = () => stop ? end() : void begin(); $('demo').onclick = preview; $('hush').onclick = quiet;
 $('center').onclick = () => { follow = true; $('center').hidden = true; if (fix) move(fix); };
 for (const [b, d] of [['change', 'picker'], ['about', 'info']]) $(b).onclick = () => $<HTMLDialogElement>(d).showModal();
