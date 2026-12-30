@@ -5,7 +5,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { App as NativeApp } from '@capacitor/app';
 import { PARKS, VOICES, type Park, type Story } from './content';
-import { bearing, due, metres, miles, next, turn, type Fix, type LngLat } from './tour';
+import { bearing, due, inside, metres, miles, next, turn, type Fix, type LngLat } from './tour';
 import { CHECKED, HELP, SPOTS, directions, matches, spotText, tel, type Phone, type Spot } from './plan';
 import { awake, hush, keep, native, say, unlock, watch } from './native';
 
@@ -81,14 +81,18 @@ function marks() {
   src('places')?.setData(points(filter === 'parks' || filter === 'gems' ? spots(filter) : filter in KINDS ? data!.places.filter(p => p.k === filter).map(p => ({ ...p, name: p.name || KINDS[p.k] })) : []));
 }
 
+let away = false;
+const whole = () => { const ll = new maplibregl.LngLatBounds(); park.stories.forEach(x => ll.extend(x.at)); map?.fitBounds(ll, { padding: pad(), duration: 600 }); };
 function move(f: Fix) {
+  // Someone trying the tour at home would otherwise be shown an empty map: keep the area in view until they are near it.
+  const was = away; away = !demo && !!data && !inside(f.at, data.bbox); if (away && !was) whole();
   if (fix && f.heading === null && metres(fix.at, f.at) > 12) f = { ...f, heading: bearing(fix.at, f.at) };
   else if (fix && f.heading === null) f = { ...f, heading: fix.heading };
   fix = f;
   if (map) {
     if (!me) { const el = document.createElement('div'); el.className = 'me'; el.innerHTML = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><path d="M20 7 30 30 20 25 10 30Z"/></svg>'; me = new maplibregl.Marker({ element: el, rotationAlignment: 'map' }).setLngLat(f.at).addTo(map); }
     me.setLngLat(f.at).setRotation(f.heading ?? 0);
-    if (follow) map.easeTo({ center: f.at, offset: lift(), zoom: Math.max(map.getZoom(), 12), duration: demo ? 180 : 700, easing: t => t });
+    if (follow && !away) map.easeTo({ center: f.at, offset: lift(), zoom: Math.max(map.getZoom(), 12), duration: demo ? 180 : 700, easing: t => t });
   }
   if (stop && !talking) { const s = due(park.stories, f, heard); if (s) void tell(s, false); }
   card(); const now = Date.now(); if (now - listed > 4000) list();
@@ -110,11 +114,11 @@ function near(k: string) { return fix && data ? data.places.filter(p => p.k === 
 function side(at: LngLat) { if (!fix || fix.heading === null) return ''; const t = turn(bearing(fix.at, at), fix.heading); return t < 60 ? 'ahead' : t > 120 ? 'behind' : 'to the side'; }
 function card() {
   const n = fix ? next(park.stories, fix, heard) : null;
-  $('go').textContent = stop ? 'End tour' : 'Start tour'; $('go').classList.toggle('on', !!stop); $('demo').hidden = $('plan').hidden = !!stop || !!talking; $('install').hidden = installed || !!stop || !!talking; $('hush').hidden = !talking;
-  const km = data ? Math.max(data.bbox[2] - data.bbox[0], data.bbox[3] - data.bbox[1]) * 111000 : 0, far = !!(fix && n && data && n.d > km && !demo);
+  $('go').textContent = stop ? 'End tour' : 'Start tour'; $('go').classList.toggle('on', !!stop); $('plan').hidden = !!stop || !!talking; $('demo').hidden = (!!stop && !(away && !demo)) || !!talking; $('install').hidden = installed || !!stop || !!talking; $('hush').hidden = !talking;
+  const far = !!fix && !!stop && away;
   $('sign').className = talking ? 'talk' : '';
   $('kicker').textContent = talking ? 'Now playing' : !stop ? `${park.stories.length} stories along the road` : far ? 'You’re not there yet' : n ? 'Next stop' : fix ? 'All stories heard' : 'Finding you';
-  $('title').textContent = talking ? talking.title : !stop ? 'Stories start as you reach each place' : n ? n.s.title : fix ? 'Enjoy the rest of the drive' : 'Waiting for a GPS signal';
+  $('title').textContent = talking ? talking.title : far ? `Your live position will show when you reach ${park.name}` : !stop ? 'Stories start as you reach each place' : n ? n.s.title : fix ? 'Enjoy the rest of the drive' : 'Waiting for a GPS signal';
   $('dist').textContent = !talking && stop && n ? miles(n.d) : ''; $('words').textContent = talking ? talking.text : '';
   $('near').innerHTML = fix && !far ? ['restroom', 'gas', 'food'].map(k => { const x = near(k); return x ? `<li><b>${KINDS[k]}</b> ${miles(x.d)} <span>${side(x.p.at)}</span></li>` : ''; }).join('') : '';
 }
@@ -173,9 +177,9 @@ async function begin() {
   const off = await watch(f => { if (!cancelled) { if (/GPS|location right/.test($('msg').textContent!)) $('msg').textContent = ''; move(f); } }, m => { if (cancelled) return; $('msg').textContent = m; if (/blocked|off for|can’t share/.test(m)) end(m); });
   if (cancelled) off(); else stop = () => { cancelled = true; off(); };
 }
-function end(msg = '') { stop?.(); stop = null; clearInterval(demo); if (demo) heard = new Set(store.get<string[]>('heard', [])); demo = 0; hush(); talking = null; fix = null; me?.remove(); me = null; $('center').hidden = true; $('msg').textContent = msg; void awake(false); card(); list(); }
+function end(msg = '') { stop?.(); stop = null; clearInterval(demo); if (demo) heard = new Set(store.get<string[]>('heard', [])); demo = 0; hush(); talking = null; fix = null; me?.remove(); me = null; $('center').hidden = true; away = false; $('msg').textContent = msg; void awake(false); card(); list(); }
 function preview() {
-  if (!data) return; hush(); follow = true; heard = new Set(); const pts = park.stories.map(s => s.at); let i = 0, t = -0.35; stop = () => {};
+  if (!data) return; if (stop) end(); hush(); away = false; follow = true; heard = new Set(); const pts = park.stories.map(s => s.at); let i = 0, t = -0.35; stop = () => {};
   $('msg').textContent = 'Preview: jumping from stop to stop in a straight line, not along the road.';
   unlock();
   const head = bearing(pts[0], pts[1]); map?.jumpTo({ center: pts[0], zoom: 12 });
@@ -202,7 +206,7 @@ $('tabs').onclick = e => { const b = (e.target as HTMLElement).closest('button')
 $('plan').onclick = () => { pick('parks'); $('browse').scrollIntoView({ behavior: 'smooth' }); };
 $('list').onclick = e => { const pin = (e.target as HTMLElement).closest<HTMLElement>('[data-pin]')?.dataset.pin; if (pin) return show(pin.split(',').map(Number) as LngLat); const id = (e.target as HTMLElement).closest<HTMLElement>('.row')?.dataset.id; if (!id || !data) return; const s = park.stories.find(x => x.id === id); if (s) return void tell(s, true); const at = id[0] === 't' ? data.trails[+id.slice(1)]?.at : data.places.find(p => p.id === id)?.at; if (at) show(at); };
 $('q').oninput = list; $('go').onclick = () => stop ? end() : void begin(); $('demo').onclick = preview; $('hush').onclick = quiet;
-$('center').onclick = () => { follow = true; $('center').hidden = true; if (fix) move(fix); };
+$('center').onclick = () => { follow = true; $('center').hidden = true; if (away) whole(); if (fix) move(fix); };
 for (const [b, d] of [['change', 'picker'], ['about', 'info']]) $(b).onclick = () => $<HTMLDialogElement>(d).showModal();
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d || (e.target as HTMLElement).closest('[data-close]')) d.close(); }));
 $<HTMLSelectElement>('rate').value = String(rate); $('rate').onchange = e => { rate = +(e.target as HTMLSelectElement).value; store.set('rate', rate); };
