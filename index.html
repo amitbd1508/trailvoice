@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Florida Keys audio tour, state park camping and hidden gems | Trailvoice</title>
-<meta name="description" content="Free Florida Keys driving tour from Key Largo to Key West. Audio stories, one-tap state park campsite booking, park maps, phone numbers and hidden gems. No account, no ads.">
+<meta name="description" content="Free Florida Keys driving tour from Key Largo to Key West. Audio stories, activities with prices, one-tap campsite booking, park maps, phone numbers and hidden gems. No account, no ads.">
 <meta property="og:title" content="Trailvoice: free audio tour of the Florida Keys">
 <meta property="og:description" content="Stories play as you reach each place on US-1, from Key Largo to Key West. Free, no account, works with no signal.">
 <link rel="canonical" href="https://trailvoice-tours.web.app/">
@@ -13,7 +13,7 @@
 <meta property="og:image" content="https://trailvoice-tours.web.app/share.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b5c4a">
-<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-title" content="Trailvoice">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob: data:; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob: ws://localhost:*; object-src 'none'; base-uri 'self'">
 </head>
 <body>
@@ -28,12 +28,12 @@
     <div id="sign">
       <div aria-live="polite"><p id="kicker"></p><h1 id="title">Trailvoice</h1></div><p id="dist"></p>
       <p id="words"></p><ul id="near"></ul>
-      <div id="acts"><button id="go">Start tour</button><button id="plan">Parks and camping</button><button id="demo">Preview at home</button><button id="hush" hidden>Stop this story</button></div>
+      <div id="acts"><button id="go">Start tour</button><button id="plan">Things to do</button><button id="demo">Preview at home</button><button id="install" hidden>Install app</button><button id="hush" hidden>Stop this story</button></div>
       <p id="msg" role="status"></p>
     </div>
   </section>
   <section id="browse" aria-label="Browse this area">
-    <label for="q">Search this area</label><input id="q" type="search" autocomplete="off" placeholder="Try beach, camping or snorkel">
+    <label for="q">Search this area</label><input id="q" type="search" autocomplete="off" placeholder="Try snorkel, free or camping">
     <div id="tabs"></div><div id="list"></div>
   </section>
 </main>
@@ -43,11 +43,16 @@
   <h3 id="vt">Narrator</h3><div id="voices" role="radiogroup" aria-labelledby="vt"></div><button id="sample">Play a sample</button><p id="voicenote" role="status"></p>
   <label for="rate">Voice speed</label><select id="rate"><option value="0.85">Slower</option><option value="1">Normal</option><option value="1.15">Faster</option></select>
   <button id="reset">Hear every story again</button>
-  <h3>Keep it on your phone</h3><p>iPhone: open this page in Safari, tap Share, then Add to Home Screen. Android: open the Chrome menu, then Install app.</p>
+  <div id="keepit"><h3>Keep it on your phone</h3><button id="install2">Install app</button></div>
   <h3>Drive safely</h3><p>Start the tour before you set off and let a passenger handle the phone. Obey signs and closures. This is not turn-by-turn navigation, and trails and services may have changed.</p>
   <h3>Travel guides</h3><p><a href="guide/florida-keys.html">Florida Keys</a>, <a href="guide/yellowstone.html">Yellowstone</a>, <a href="guide/yosemite.html">Yosemite</a>, <a href="guide/zion.html">Zion</a></p>
   <h3>About</h3><p>Trailvoice is free and independent. It is not affiliated with the National Park Service or any park. Your location stays on your phone. <a href="privacy.html">Privacy policy</a></p>
   <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the Open Database License. Narration is computer-generated with the open <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noopener">Kokoro</a> voice model.</p>
+  <button data-close>Close</button></div></dialog>
+<dialog id="get" aria-labelledby="gt"><div><h2 id="gt" tabindex="-1" autofocus>Add Trailvoice to your home screen</h2>
+  <p id="inapp" hidden><b>First, open this page in your browser.</b> You’re inside another app, which can’t install it. Open the menu in the corner and choose Open in browser, Safari or Chrome.</p>
+  <ol id="steps"></ol>
+  <p>Then open Trailvoice from its new icon once while you have signal, and leave it open until Settings says your narration is saved.</p>
   <button data-close>Close</button></div></dialog>
 <script type="module" src="/src/main.ts"></script>
 </body>

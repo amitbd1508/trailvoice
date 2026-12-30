@@ -13,6 +13,8 @@ export function bearing(a: LngLat, b: LngLat) {
 }
 export const turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 export const miles = (m: number) => m < 160 ? `${Math.round(m * 3.281 / 50) * 50} ft` : `${(m / 1609.344).toFixed(m < 16000 ? 1 : 0)} mi`;
+/** True when the position is on this area's map, or within about 15 miles of it. `bbox` is south, west, north, east. */
+export const inside = (at: LngLat, bbox: number[]) => { const m = 0.25; return at[1] > bbox[0] - m && at[0] > bbox[1] - m && at[1] < bbox[2] + m && at[0] < bbox[3] + m; };
 /** A story starts about 25 s before you arrive if it lies ahead, or whenever you are inside its reach. */
 export function due(stories: Story[], fix: Fix, played: Set<string>): Story | null {
   const lead = Math.min(1200, (fix.speed ?? 0) * 25), moving = (fix.speed ?? 0) > 3 && fix.heading !== null;

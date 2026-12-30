@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PARKS, VOICES } from '../src/content';
-import { bearing, due, metres, next, turn } from '../src/tour';
+import { bearing, due, inside, metres, next, turn } from '../src/tour';
 const st = (id: string, lon: number, r = 300) => ({ id, title: id, at: [lon, 25] as [number, number], r, text: '' });
 const none = new Set<string>();
 describe('tour engine', () => {
@@ -19,6 +19,10 @@ describe('tour engine', () => {
   it('never repeats a story and picks the closest', () => {
     const s = [st('a', -80), st('b', -80.001)], fix = { at: [-80, 25] as [number, number], heading: null, speed: 0 };
     expect(due(s, fix, none)?.id).toBe('a'); expect(due(s, fix, new Set(['a']))?.id).toBe('b'); expect(due(s, fix, new Set(['a', 'b']))).toBeNull();
+  });
+  it('knows when someone is nowhere near the area', () => {
+    const keys = [24.5, -81.86, 25.3, -80.24];
+    expect(inside([-81.06, 24.72], keys)).toBe(true); expect(inside([-80.3, 25.45], keys)).toBe(true); expect(inside([-87.6, 41.9], keys)).toBe(false);
   });
   it('prefers the next stop ahead', () => {
     expect(next([st('back', -80.01), st('front', -79.98)], { at: [-80, 25], heading: 90, speed: 20 }, none)?.s.id).toBe('front');
