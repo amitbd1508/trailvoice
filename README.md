@@ -16,6 +16,10 @@ An independent project with its own code, design and narration. Not affiliated w
 
 Add its bounds to `scripts/fetch-parks.mjs`, run `npm run data <id>`, then write its stories in `src/content.ts`.
 
+## Trip planning facts
+
+`src/plan.ts` holds campsite booking links, park maps, hours, fees, phone numbers and hidden gems. Read each fact on its official page before changing it, then update `CHECKED`. The build also turns this file into the pages in `/guide/`, the sitemap and `robots.txt`.
+
 ## Release
 
 CI tests every pull request and builds web, Android and iOS. Merging to `main` publishes the web app to GitHub Pages. Store releases need signing with your own Apple Developer and Google Play accounts.
