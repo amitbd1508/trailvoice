@@ -18,6 +18,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const store = { get<T>(k: string, d: T): T { try { return JSON.parse(localStorage.getItem('tv.' + k) ?? '') as T; } catch { return d; } }, set(k: string, v: unknown) { try { localStorage.setItem('tv.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 
+let installed = native || matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 let park: Park = PARKS.find(p => p.id === store.get('park', '')) ?? PARKS[0];
 let data: Data | null = null, map: maplibregl.Map | null = null, me: maplibregl.Marker | null = null;
 let fix: Fix | null = null, stop: (() => void) | null = null, demo = 0, follow = true, talking: Story | null = null, filter = 'stories', shown = '';
@@ -109,7 +110,7 @@ function near(k: string) { return fix && data ? data.places.filter(p => p.k === 
 function side(at: LngLat) { if (!fix || fix.heading === null) return ''; const t = turn(bearing(fix.at, at), fix.heading); return t < 60 ? 'ahead' : t > 120 ? 'behind' : 'to the side'; }
 function card() {
   const n = fix ? next(park.stories, fix, heard) : null;
-  $('go').textContent = stop ? 'End tour' : 'Start tour'; $('go').classList.toggle('on', !!stop); $('demo').hidden = $('plan').hidden = !!stop || !!talking; $('hush').hidden = !talking;
+  $('go').textContent = stop ? 'End tour' : 'Start tour'; $('go').classList.toggle('on', !!stop); $('demo').hidden = $('plan').hidden = !!stop || !!talking; $('install').hidden = installed || !!stop || !!talking; $('hush').hidden = !talking;
   const km = data ? Math.max(data.bbox[2] - data.bbox[0], data.bbox[3] - data.bbox[1]) * 111000 : 0, far = !!(fix && n && data && n.d > km && !demo);
   $('sign').className = talking ? 'talk' : '';
   $('kicker').textContent = talking ? 'Now playing' : !stop ? `${park.stories.length} stories along the road` : far ? 'You’re not there yet' : n ? 'Next stop' : fix ? 'All stories heard' : 'Finding you';
@@ -206,6 +207,18 @@ for (const [b, d] of [['change', 'picker'], ['about', 'info']]) $(b).onclick = (
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d || (e.target as HTMLElement).closest('[data-close]')) d.close(); }));
 $<HTMLSelectElement>('rate').value = String(rate); $('rate').onchange = e => { rate = +(e.target as HTMLSelectElement).value; store.set('rate', rate); };
 $('reset').onclick = () => { heard.clear(); store.set('heard', []); list(); card(); $('reset').textContent = 'Stories reset'; };
+// Chrome and Edge offer a real install prompt. Everywhere else, show the steps for this phone.
+type Prompt = Event & { prompt(): Promise<unknown> }; let offer: Prompt | null = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer = e as Prompt; });
+addEventListener('appinstalled', () => { installed = true; $('keepit').hidden = true; card(); });
+$('keepit').hidden = installed;
+$('install').onclick = $('install2').onclick = () => {
+  if (offer) { const o = offer; offer = null; void o.prompt(); return; }
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+  $('inapp').hidden = !/FBAN|FBAV|FB_IAB|Instagram|Messenger/.test(ua);
+  $('steps').innerHTML = (ios ? ['Tap <b>Share</b>, the square with an arrow. If you don’t see it, tap the <b>•••</b> menu first.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>.'] : /Android/.test(ua) ? ['Open your browser’s menu, the <b>⋮</b> in the corner.', 'Tap <b>Install app</b> or <b>Add to Home screen</b>.', 'Tap <b>Install</b>.'] : ['In Chrome or Edge, click the install icon in the address bar.', 'In Safari on a Mac, choose <b>File</b>, then <b>Add to Dock</b>.']).map(x => `<li>${x}</li>`).join('');
+  $<HTMLDialogElement>('info').close(); $<HTMLDialogElement>('get').showModal();
+};
 document.addEventListener('visibilitychange', () => { if (!document.hidden && stop && !demo) void awake(true); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 if (native) { void NativeApp.addListener('backButton', () => { const d = document.querySelector<HTMLDialogElement>('dialog[open]'); if (d) d.close(); else void NativeApp.minimizeApp(); }); $('saved').textContent = 'Everything is stored in the app and works with no signal.'; }
