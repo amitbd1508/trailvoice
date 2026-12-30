@@ -6,6 +6,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { App as NativeApp } from '@capacitor/app';
 import { PARKS, VOICES, type Park, type Story } from './content';
 import { bearing, due, metres, miles, next, turn, type Fix, type LngLat } from './tour';
+import { CHECKED, HELP, SPOTS, directions, matches, spotText, tel, type Phone, type Spot } from './plan';
 import { awake, hush, keep, native, say, unlock, watch } from './native';
 
 type Place = { id: string; k: string; name: string; at: LngLat };
@@ -19,7 +20,7 @@ const store = { get<T>(k: string, d: T): T { try { return JSON.parse(localStorag
 
 let park: Park = PARKS.find(p => p.id === store.get('park', '')) ?? PARKS[0];
 let data: Data | null = null, map: maplibregl.Map | null = null, me: maplibregl.Marker | null = null;
-let fix: Fix | null = null, stop: (() => void) | null = null, demo = 0, follow = true, talking: Story | null = null, filter = 'stories';
+let fix: Fix | null = null, stop: (() => void) | null = null, demo = 0, follow = true, talking: Story | null = null, filter = 'stories', shown = '';
 let heard = new Set<string>(store.get<string[]>('heard', []));
 let rate = store.get('rate', 1), voice = store.get('voice', VOICES[0].id);
 
@@ -51,12 +52,12 @@ function style(d: Data): maplibregl.StyleSpecification {
 async function open(p: Park) {
   end(); park = p; store.set('park', p.id); data = null; fix = null;
   $('area').textContent = p.name; $('sub').textContent = p.state; document.title = `${p.name} audio tour · Trailvoice`;
-  document.documentElement.style.setProperty('--accent', p.hue); card(); $('list').innerHTML = '<p class="note">Loading the map…</p>';
+  document.documentElement.style.setProperty('--accent', p.hue); card(); shown = drawn = ''; $('list').innerHTML = '<p class="note">Loading the map…</p>';
   try {
     const r = await fetch(`parks/${p.id}.json`); if (!r.ok) throw new Error(String(r.status));
     const d = await r.json() as Data; if (park !== p) return; data = d; draw();
     void save();
-  } catch { if (park === p) $('list').innerHTML = '<p class="note">This area hasn’t been saved to your phone yet. Connect to the internet once, then try again.</p>'; }
+  } catch { if (park === p) { shown = drawn = ''; $('list').innerHTML = '<p class="note">This area hasn’t been saved to your phone yet. Connect to the internet once, then try again.</p>'; } }
   list();
 }
 // On phones the sign covers the lower map, so centre on the part still visible.
@@ -71,12 +72,12 @@ function draw() {
   map.on('resize', () => { if (!touched && !stop && !talking) map?.fitBounds(ll, { padding: pad(), duration: 0 }); });
   map.on('load', () => { marks(); if (fix) move(fix); });
   map.on('dragstart', () => { follow = false; $('center').hidden = !fix; });
-  map.on('click', ev => { const h = map!.queryRenderedFeatures([[ev.point.x - 14, ev.point.y - 14], [ev.point.x + 14, ev.point.y + 14]], { layers: ['stories'] })[0]; const s = park.stories.find(x => x.id === h?.properties.id); if (s) void tell(s, true); });
+  map.on('click', ev => { const pin = map!.queryRenderedFeatures([[ev.point.x - 12, ev.point.y - 12], [ev.point.x + 12, ev.point.y + 12]], { layers: ['places'] })[0], card = pin && document.getElementById('s-' + pin.properties.id); if (card) return card.scrollIntoView({ behavior: 'smooth', block: 'center' }); const h = map!.queryRenderedFeatures([[ev.point.x - 14, ev.point.y - 14], [ev.point.x + 14, ev.point.y + 14]], { layers: ['stories'] })[0]; const s = park.stories.find(x => x.id === h?.properties.id); if (s) void tell(s, true); });
 }
 function marks() {
   const src = (id: string) => map?.getSource(id) as maplibregl.GeoJSONSource | undefined;
   src('stories')?.setData(points(park.stories.map(s => ({ at: s.at, id: s.id, name: s.title }))));
-  src('places')?.setData(points(filter in KINDS ? data!.places.filter(p => p.k === filter).map(p => ({ ...p, name: p.name || KINDS[p.k] })) : []));
+  src('places')?.setData(points(filter === 'parks' || filter === 'gems' ? spots(filter) : filter in KINDS ? data!.places.filter(p => p.k === filter).map(p => ({ ...p, name: p.name || KINDS[p.k] })) : []));
 }
 
 function move(f: Fix) {
@@ -108,7 +109,7 @@ function near(k: string) { return fix && data ? data.places.filter(p => p.k === 
 function side(at: LngLat) { if (!fix || fix.heading === null) return ''; const t = turn(bearing(fix.at, at), fix.heading); return t < 60 ? 'ahead' : t > 120 ? 'behind' : 'to the side'; }
 function card() {
   const n = fix ? next(park.stories, fix, heard) : null;
-  $('go').textContent = stop ? 'End tour' : 'Start tour'; $('go').classList.toggle('on', !!stop); $('demo').hidden = !!stop || !!talking; $('hush').hidden = !talking;
+  $('go').textContent = stop ? 'End tour' : 'Start tour'; $('go').classList.toggle('on', !!stop); $('demo').hidden = $('plan').hidden = !!stop || !!talking; $('hush').hidden = !talking;
   const km = data ? Math.max(data.bbox[2] - data.bbox[0], data.bbox[3] - data.bbox[1]) * 111000 : 0, far = !!(fix && n && data && n.d > km && !demo);
   $('sign').className = talking ? 'talk' : '';
   $('kicker').textContent = talking ? 'Now playing' : !stop ? `${park.stories.length} stories along the road` : far ? 'You’re not there yet' : n ? 'Next stop' : fix ? 'All stories heard' : 'Finding you';
@@ -116,17 +117,53 @@ function card() {
   $('dist').textContent = !talking && stop && n ? miles(n.d) : ''; $('words').textContent = talking ? talking.text : '';
   $('near').innerHTML = fix && !far ? ['restroom', 'gas', 'food'].map(k => { const x = near(k); return x ? `<li><b>${KINDS[k]}</b> ${miles(x.d)} <span>${side(x.p.at)}</span></li>` : ''; }).join('') : '';
 }
+const spots = (k: string) => SPOTS.filter(s => s.area === park.id && (k === 'parks' ? s.park : s.gem));
+const ext = (url: string, label: string, cls = '') => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`;
+const call = (p: Phone, site = '', to = '') => `<li><a class="call" href="${tel(p.num)}"><b>${esc(p.label)}</b><u>${p.num}</u>${p.note ? `<span>${esc(p.note)}</span>` : ''}${p.late ? '<i>24 hours</i>' : ''}</a>${to ? ext(directions(to), 'Directions', 'mini') : site ? ext(site, 'Website', 'mini') : ''}</li>`;
+function spotCard(s: Spot) {
+  const main = s.phones?.[0], fact = (t: string, v?: string) => v ? `<dt>${t}</dt><dd>${esc(v)}</dd>` : '';
+  return `<article class="spot" id="s-${s.id}"><h3>${esc(s.name)} <em data-at="${s.at.join()}"></em></h3>${s.alert ? `<p class="alert">${esc(s.alert)}</p>` : ''}<p>${esc(s.about)}</p>
+    <div class="do">${(s.book ?? []).map(b => ext(b.url, esc(b.label), 'main')).join('')}${main ? `<a href="${tel(main.num)}" aria-label="Call ${esc(s.name)}, ${esc(main.label)}">Call</a>` : ''}${ext(directions(s.to), 'Directions')}${s.map ? ext(s.map, 'Park map') : ''}</div>
+    <details><summary>Hours, fees and all contacts</summary><dl>${fact('Hours', s.hours)}${fact('Entry', s.fee)}${fact('Camping', s.camp)}${fact('Good to know', s.tip)}</dl>
+    <ul class="calls">${(s.phones ?? []).map(p => call(p)).join('')}</ul>${after()}<p><button data-pin="${s.at.join()}">Show on our map</button> ${ext(s.site, 'Official page', 'mini')}</p></details></article>`;
+}
+const after = () => { const l = HELP[park.id].phones.filter(p => p.late).slice(0, 2); return `<h4>After hours</h4><ul class="calls">${call({ label: 'Emergency', num: '911', late: true })}${l.map(p => call(p)).join('')}</ul>`; };
+function helpCard(q = '') {
+  const own = [...new Map(SPOTS.filter(s => s.area === park.id && s.park && park.id !== 'florida-keys').flatMap(s => (s.phones ?? []).map(p => [p.num, { ...p, site: s.site, to: '' }] as const))).values()];
+  const l = [...HELP[park.id].phones, ...own].filter(p => matches(p.label + ' ' + (p.note ?? '') + ' phone call contact emergency help after hours', q)); if (!l.length) return '';
+  const rows = (late: boolean) => l.filter(p => !!p.late === late).map(p => call(p, p.site, p.to)).join('');
+  const parks = q || park.id !== 'florida-keys' ? '' : `<h3>Rangers, by park</h3><ul class="calls">${spots('parks').map(s => call({ label: s.name, num: s.phones![0].num })).join('')}</ul>`;
+  return `<article class="spot"><h3>Emergency and after hours</h3><p>${esc(HELP[park.id].note)}</p><ul class="calls sos">${call({ label: 'Emergency', num: '911', note: 'police, fire, medical', late: true })}</ul><ul class="calls">${rows(true)}</ul>${rows(false) ? `<h3>Other numbers</h3><ul class="calls">${rows(false)}</ul>` : ''}${parks}</article>`;
+}
+const checked = () => `<p class="note">Checked against official pages on ${new Date(CHECKED + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Hours, fees and closures change, so confirm before you go. Booking pages and park maps need a signal. Open and save the maps before you leave.</p>`;
 function list() {
   if (!data) return; listed = Date.now(); const q = $<HTMLInputElement>('q').value.trim().toLowerCase();
-  const from = (at: LngLat) => fix ? metres(fix.at, at) : 0, hit = (n: string) => n.toLowerCase().includes(q);
+  const from = (at: LngLat) => fix ? metres(fix.at, at) : 0, hit = (n: string) => matches(n, q);
+  const cards = q ? SPOTS.filter(s => s.area === park.id && hit(spotText(s))).map(spotCard).join('') + (/call|phone|contact|emerg|help|hospital|police|sheriff|after|ferry|wildlife|turtle/.test(q) ? helpCard(q) : '') : filter === 'help' ? helpCard() + checked() : filter === 'parks' || filter === 'gems' ? spots(filter).map(spotCard).join('') + checked() : '';
+  if (cards && !q) {
+    // Leave cards in place while driving, so an open one stays open and a tap is never lost. Only distances change.
+    const key = park.id + filter; if (shown !== key) { $('list').innerHTML = cards; shown = key; }
+    return far();
+  }
+  shown = '';
   let rows: { id: string; name: string; note: string; d: number; play?: boolean; done?: boolean }[];
   if (filter === 'stories') rows = park.stories.filter(s => hit(s.title + ' ' + s.text)).map(s => ({ id: s.id, name: s.title, note: s.text.split('. ')[0] + '.', d: from(s.at), play: true, done: heard.has(s.id) }));
   else if (filter === 'trails') rows = data.trails.map((t, i) => ({ id: 't' + i, name: t.name, note: `${(t.km / 1.609).toFixed(1)} mi mapped`, d: from(t.at) })).filter(r => hit(r.name));
   else rows = data.places.filter(p => p.k === filter).map(p => ({ id: p.id, name: p.name || KINDS[p.k], note: p.name ? KINDS[p.k] : '', d: from(p.at) })).filter(r => hit(r.name));
   if (fix && filter !== 'stories') rows.sort((a, b) => a.d - b.d);
+  if (q) rows = [...park.stories.filter(s => hit(s.title + ' ' + s.text)).map(s => ({ id: s.id, name: s.title, note: 'Story', d: from(s.at), play: true, done: heard.has(s.id) })),
+    ...data.trails.map((t, i) => ({ id: 't' + i, name: t.name, note: `Trail, ${(t.km / 1.609).toFixed(1)} mi mapped`, d: from(t.at) })).filter(r => hit(r.name + ' trail hike')),
+    ...data.places.map(p => ({ id: p.id, name: p.name || KINDS[p.k], note: p.name ? KINDS[p.k] : '', d: from(p.at) })).filter(r => hit(r.name + ' ' + r.note))];
   const more = rows.length > 80 ? `<p class="note">Showing ${fix ? 'the nearest ' : ''}80 of ${rows.length}. Search to narrow it down.</p>` : '';
-  $('list').innerHTML = rows.slice(0, 80).map(r => `<button class="row" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${esc(r.note)}</small></span><em>${r.done ? 'Heard' : ''} ${fix ? miles(r.d) : r.play && !r.done ? 'Play' : ''}</em></button>`).join('') + more || `<p class="note">${q ? 'Nothing matches that search.' : 'None mapped in this area.'}</p>`;
+  const html = cards + (rows.slice(0, 80).map(r => `<button class="row" data-id="${esc(r.id)}"><span><b>${esc(r.name)}</b><small>${esc(r.note)}</small></span><em>${r.done ? 'Heard' : ''} ${fix ? miles(r.d) : r.play && !r.done ? 'Play' : ''}</em></button>`).join('') + more) || `<p class="note">${q ? 'Nothing matches that search. Try a simpler word, such as beach or camping.' : 'None mapped in this area.'}</p>`;
+  if (html !== drawn || !$('list').querySelector('.row,.spot')) { const was = [...$('list').querySelectorAll('details[open]')].map(d => d.parentElement!.id); $('list').innerHTML = drawn = html; was.forEach(id => { const d = id && document.getElementById(id)?.querySelector('details'); if (d) d.open = true; }); }
+  far();
 }
+let drawn = '';
+/** Writes the distance to each card. */
+function far() { document.querySelectorAll<HTMLElement>('#list [data-at]').forEach(e => { e.textContent = fix ? miles(metres(fix.at, e.dataset.at!.split(',').map(Number) as LngLat)) : ''; }); }
+function show(at: LngLat) { follow = false; $('center').hidden = !fix; map?.easeTo({ center: at, offset: lift(), zoom: 14 }); scrollTo({ top: 0, behavior: 'smooth' }); }
+function pick(k: string) { filter = k; $<HTMLInputElement>('q').value = ''; document.querySelectorAll<HTMLElement>('#tabs button').forEach(x => { x.setAttribute('aria-pressed', String(x.dataset.k === k)); if (x.dataset.k === k) $('tabs').scrollLeft += x.getBoundingClientRect().left - $('tabs').getBoundingClientRect().left - 16; }); $('list').scrollTop = 0; marks(); list(); }
 
 async function begin() {
   follow = true; hush(); unlock();
@@ -159,9 +196,10 @@ $('sample').onclick = () => { const s = park.stories[0]; quiet(); $('sample').te
 $<HTMLDialogElement>('info').addEventListener('close', () => { if (!talking) hush(); });
 $('areas').innerHTML = PARKS.map(p => `<button data-id="${p.id}" style="--h:${p.hue}"><b>${p.name}</b><span>${p.state}</span><small>${p.blurb}</small><em>${p.stories.length} stories</em></button>`).join('');
 $('areas').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) { $<HTMLDialogElement>('picker').close(); void open(PARKS.find(p => p.id === b.dataset.id)!); } };
-$('tabs').innerHTML = [['stories', 'Stories'], ['trails', 'Trails'], ...Object.entries(KINDS).filter(([k]) => k !== 'sight').map(([k, v]) => [k, v + (k === 'food' || k === 'gas' || k === 'water' ? '' : 's')])].map(([k, v]) => `<button data-k="${k}" aria-pressed="${k === filter}">${v}</button>`).join('');
-$('tabs').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; filter = b.dataset.k!; document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $('list').scrollTop = 0; marks(); list(); };
-$('list').onclick = e => { const id = (e.target as HTMLElement).closest<HTMLElement>('.row')?.dataset.id; if (!id || !data) return; const s = park.stories.find(x => x.id === id); if (s) return void tell(s, true); const at = id[0] === 't' ? data.trails[+id.slice(1)]?.at : data.places.find(p => p.id === id)?.at; if (at) { follow = false; $('center').hidden = !fix; map?.easeTo({ center: at, offset: lift(), zoom: 14 }); scrollTo({ top: 0, behavior: 'smooth' }); } };
+$('tabs').innerHTML = [['stories', 'Stories'], ['parks', 'Parks and camping'], ['gems', 'Hidden gems'], ['help', 'Phone numbers'], ['trails', 'Trails'], ...Object.entries(KINDS).filter(([k]) => k !== 'sight').map(([k, v]) => [k, v + (k === 'food' || k === 'gas' || k === 'water' ? '' : 's')])].map(([k, v]) => `<button data-k="${k}" aria-pressed="${k === filter}">${v}</button>`).join('');
+$('tabs').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) pick(b.dataset.k!); };
+$('plan').onclick = () => { pick('parks'); $('browse').scrollIntoView({ behavior: 'smooth' }); };
+$('list').onclick = e => { const pin = (e.target as HTMLElement).closest<HTMLElement>('[data-pin]')?.dataset.pin; if (pin) return show(pin.split(',').map(Number) as LngLat); const id = (e.target as HTMLElement).closest<HTMLElement>('.row')?.dataset.id; if (!id || !data) return; const s = park.stories.find(x => x.id === id); if (s) return void tell(s, true); const at = id[0] === 't' ? data.trails[+id.slice(1)]?.at : data.places.find(p => p.id === id)?.at; if (at) show(at); };
 $('q').oninput = list; $('go').onclick = () => stop ? end() : void begin(); $('demo').onclick = preview; $('hush').onclick = quiet;
 $('center').onclick = () => { follow = true; $('center').hidden = true; if (fix) move(fix); };
 for (const [b, d] of [['change', 'picker'], ['about', 'info']]) $(b).onclick = () => $<HTMLDialogElement>(d).showModal();
